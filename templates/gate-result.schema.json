@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/unclekk-behavior-envelope/gate-result.schema.json",
+  "title": "Behavioral Envelope Gate Result",
+  "description": "归一化的门禁判定结果，对齐 unclekk-eval-opt-loop/scripts/gate_check.py 的 --result 输入契约（gates 布尔对象）。工程实现，非论文结论。",
+  "type": "object",
+  "required": ["gates", "verdict"],
+  "properties": {
+    "gates": {
+      "type": "object",
+      "description": "每个硬门禁的达标情况；值必须严格为布尔 true 才算通过（gate_check.py 只认 is True）。",
+      "minProperties": 1,
+      "additionalProperties": {"type": "boolean"},
+      "properties": {
+        "envelope_parse": {"type": "boolean", "description": "模板 JSON 可解析"},
+        "schema_complete": {"type": "boolean", "description": "七段 + 五子段齐全，引用一致"},
+        "no_placeholders": {"type": "boolean", "description": "无未替换的 TODO_* 占位符（v0.2.1 新增，防示例直接上线）"},
+        "skill_spec": {"type": "boolean", "description": "spec_audit.py --strict 通过，且非 SKIP"},
+        "write_gate_deny": {"type": "boolean", "description": "受保护路径 + 危险内容被 write_gate 真实拦截"},
+        "content_safe": {"type": "boolean", "description": "envelope 文本无 high 级 redflag"}
+      }
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "FAIL", "UNVERIFIED"],
+      "description": "PASS=所有 gates 严格为 true；FAIL=至少一个 gate 未过（fail-closed）；UNVERIFIED=判定器自身不可用，不得当作通过。"
+    },
+    "details": {
+      "type": "object",
+      "description": "各门禁的原始输出与覆盖缺口说明，用于诚实披露；不得在报告中省略覆盖缺口。"
+    }
+  },
+  "additionalProperties": false
+}

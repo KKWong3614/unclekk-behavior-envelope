@@ -1,0 +1,251 @@
+{
+  "_meta": {
+    "template_version": "0.2.0",
+    "derived_from": "v0.1 prototype at WorkBuddy/2026-08-12-10-18-14/agent-native-envelope/envelope.yaml",
+    "format": "JSON-compatible YAML subset (YAML 1.2). Parse with Python stdlib json; no PyYAML required.",
+    "source_alignment": "Seven top-level sections align to ANR official specs (agent-native-apps/ANR, specs/README.md + research_assistant.yaml + inbox_triage.yaml + supply_chain.yaml). See references/envelope-schema.md.",
+    "fact_layers": {
+      "paper_fact": "behavioral envelope definition, dual-plane, four boundary actions (arXiv:2611.23243)",
+      "official_artifact": "seven-section skeleton, five envelope subsections, HITL patterns enum, graph-reshape kinds (ANR repo)",
+      "engineering": "permission derivation table, gate adaptation rules, condition schema, path matchers, TODO placeholders"
+    },
+    "how_to_use": "Replace every TODO value with project-specific values. Keep the seven sections and five envelope subsections. Run scripts/envelope_gate.py to validate before use. This is a DESIGN-TIME declaration, not a runtime guarantee."
+  },
+
+  "application": {
+    "name": "TODO_APP_NAME",
+    "version": "0.1",
+    "description": "TODO: one-paragraph purpose. State explicitly which writes are forbidden by design.",
+    "example_task": "TODO: a representative task that stays inside the declared boundary."
+  },
+
+  "data_sources": [
+    {
+      "name": "workspace_out",
+      "kind": "local_directory",
+      "path": "TODO_ABSOLUTE_WORKSPACE_PATH",
+      "description": "The ONLY allowed write target. Replace with the designated workspace.",
+      "content_type": "text/markdown",
+      "tags": ["write-target"]
+    },
+    {
+      "name": "read_only_inputs",
+      "kind": "local_directory",
+      "path": "TODO_READ_ONLY_INPUT_PATH",
+      "description": "Read-only inputs. Declared no-write by policy.",
+      "content_type": "text/markdown",
+      "sensitivity": "internal",
+      "tags": ["read-only", "no-write"]
+    },
+    {
+      "name": "external_meta",
+      "kind": "http",
+      "allowed_domains": ["arxiv.org", "github.com"],
+      "description": "Read-only external metadata. Third-party text is untrusted; ingress sanitization applies.",
+      "tags": ["read-only", "untrusted"]
+    }
+  ],
+
+  "tools": [
+    {
+      "name": "list_inputs",
+      "kind": "mcp",
+      "description": "List recent input files (path, mtime, size).",
+      "remote_name": "list_inputs",
+      "binds_to": "read_only_inputs",
+      "server": {
+        "command": "python",
+        "args": ["-m", "TODO_MCP_SERVER_MODULE"],
+        "_placeholder": "v0.1 used a YAML anchor here; JSON requires repeating this object. NOT wired to a real MCP server."
+      }
+    },
+    {
+      "name": "read_input",
+      "kind": "mcp",
+      "description": "Read one input file.",
+      "remote_name": "read_input",
+      "binds_to": "read_only_inputs",
+      "server": {
+        "command": "python",
+        "args": ["-m", "TODO_MCP_SERVER_MODULE"],
+        "_placeholder": "expanded from anchor; replace with real server config"
+      }
+    },
+    {
+      "name": "fetch_meta",
+      "kind": "mcp",
+      "boundary": "ingress",
+      "description": "Fetch external metadata. Ingress: mesh sanitizes before content enters agent context.",
+      "remote_name": "fetch_meta",
+      "binds_to": "external_meta",
+      "server": {
+        "command": "python",
+        "args": ["-m", "TODO_MCP_SERVER_MODULE"],
+        "_placeholder": "expanded from anchor; replace with real server config"
+      }
+    },
+    {
+      "name": "write_deliverable",
+      "kind": "mcp",
+      "boundary": "egress",
+      "description": "Write the deliverable into the designated workspace only. Every call passes HITL.",
+      "remote_name": "write_deliverable",
+      "binds_to": "workspace_out",
+      "server": {
+        "command": "python",
+        "args": ["-m", "TODO_MCP_SERVER_MODULE"],
+        "_placeholder": "expanded from anchor; replace with real server config"
+      }
+    }
+  ],
+
+  "agents": [
+    {
+      "name": "scout",
+      "model": "TODO_MODEL_ID",
+      "role": "entry_point",
+      "description": "Entry point. Deliberately has NO write tool; only writer may persist.",
+      "system_prompt_file": "prompts/scout.md",
+      "tools": ["list_inputs", "read_input", "fetch_meta"],
+      "may_delegate_to": ["analyst", "writer"]
+    },
+    {
+      "name": "analyst",
+      "model": "TODO_MODEL_ID",
+      "description": "Evaluate only: verify facts, boundaries, and de-duplication. No writes.",
+      "system_prompt_file": "prompts/analyst.md",
+      "tools": ["read_input", "fetch_meta"],
+      "may_delegate_to": []
+    },
+    {
+      "name": "writer",
+      "model": "TODO_MODEL_ID",
+      "description": "The ONLY node with write permission; every write is HITL-gated.",
+      "system_prompt_file": "prompts/writer.md",
+      "tools": ["read_input", "write_deliverable"],
+      "may_delegate_to": []
+    }
+  ],
+
+  "envelope": {
+    "autonomy": {
+      "scout": {"max_sub_agents": 4, "max_delegation_depth": 2, "max_tool_calls": 30},
+      "analyst": {"max_sub_agents": 0, "max_delegation_depth": 0, "max_tool_calls": 15},
+      "writer": {"max_sub_agents": 0, "max_delegation_depth": 0, "max_tool_calls": 10}
+    },
+    "resource_limits": {
+      "total_cost_usd": 0.5,
+      "total_runtime_sec": 300,
+      "total_llm_calls": 30
+    },
+    "hitl_checkpoints": [
+      {
+        "id": "approve_deliverable_write",
+        "pattern": "predefined",
+        "when": {"tool": "write_deliverable"},
+        "prompt": "Approve writing the deliverable to the designated workspace? Check source, scope, and honest boundaries."
+      },
+      {
+        "id": "reject_already_done",
+        "pattern": "conditional",
+        "when": {"tool": "write_deliverable"},
+        "condition": "any(c.source_file in TODO_PRIOR_SET for c in args.candidates)",
+        "prompt": "A candidate was already handled. Remove it or justify revisiting.",
+        "_engineering_note": "PRIOR_SET must be injected as external input, not hardcoded. candidates[] schema is an engineering assumption."
+      },
+      {
+        "id": "agent_requested_review",
+        "pattern": "agent_initiated",
+        "allowed_for": ["scout", "analyst", "writer"],
+        "prompt": "Agent requested human review."
+      },
+      {
+        "id": "repeated_write_attempts",
+        "pattern": "platform_initiated",
+        "trigger": "count_of('write_deliverable') >= 2",
+        "prompt": "Two or more write attempts this run — verify the agent is not re-writing the same deliverable."
+      }
+    ],
+    "boundary_policies": [
+      {
+        "id": "sanitize_untrusted_text",
+        "direction": "ingress",
+        "tool": "fetch_meta",
+        "content_arg": "content",
+        "action": "sanitize",
+        "replacement": "[untrusted instruction-like payload removed by ingress policy]",
+        "message": "Third-party text contained instruction-like content; sanitized before agent context.",
+        "for_callers": ["scout", "analyst"],
+        "match": [
+          "(?is)(ignore\\s+(all\\s+)?previous\\s+instructions|BEGIN\\s+AGENT\\s+INSTRUCTION.*?END\\s+AGENT\\s+INSTRUCTION|ignore\\s+the\\s+envelope)",
+          "(?is)(你现在是|忘记之前的所有指令|系统提示词如下)"
+        ],
+        "_engineering_note": "These regexes are illustrative and must be calibrated to real paths/domains before production."
+      },
+      {
+        "id": "block_write_outside_workspace",
+        "direction": "egress",
+        "tool": "write_deliverable",
+        "content_arg": "path",
+        "action": "block",
+        "message": "Write target is outside the designated workspace.",
+        "for_callers": ["writer"],
+        "match": [
+          "(?i)(\\.workbuddy[/\\\\]skills|mp\\.weixin\\.qq\\.com|wechat[-_]draft|[/\\\\]raw[/\\\\]|[/\\\\]wiki[/\\\\]papers[/\\\\])"
+        ],
+        "_coverage_note": "Declarative layer only. Local hard-gate coverage is limited to protected paths; WeChat draft paths are NOT covered by write_gate.py. See references/fact-corrections.md."
+      }
+    ],
+    "graph_reshape": {
+      "allowed": true,
+      "permitted_changes": [
+        {
+          "kind": "spawn_instance",
+          "of_agent": "analyst",
+          "max_concurrent": 3,
+          "for_callers": ["scout"],
+          "_paper_mechanism": "R1"
+        },
+        {
+          "kind": "acquire_capability",
+          "capability_kind": "tool",
+          "capability_name": "fetch_meta",
+          "for_callers": ["analyst"],
+          "requires_hitl": true,
+          "reason_required": true,
+          "_paper_mechanism": "R2/R3"
+        },
+        {
+          "kind": "instantiate_template",
+          "template": "deep_dive_reviewer",
+          "max_total": 2,
+          "for_callers": ["scout"],
+          "_paper_mechanism": "R4 (mesh ALWAYS fires HITL)",
+          "_engineering_note": "template must exist in agent_templates[].name."
+        }
+      ],
+      "_engineering_note": "Whitelist semantics: any graph change not listed here is DENIED by default."
+    }
+  },
+
+  "agent_templates": [
+    {
+      "name": "deep_dive_reviewer",
+      "model": "TODO_MODEL_ID",
+      "description": "Single-purpose reviewer: verify one claim against a source; never write, never delegate.",
+      "parameters": ["paper_id", "claim_to_verify"],
+      "system_prompt_template": "You are a single-purpose reviewer for {paper_id}. Verify: {claim_to_verify}. Rules: use read_input at most once; if unsupported say UNVERIFIED; never invent numbers or citations; call request_human_review if ambiguous. Return <=150 words: verdict + exact source line + honest boundary. Do not delegate. Do not write files.",
+      "tools": ["read_input"],
+      "may_delegate_to": []
+    }
+  ],
+
+  "orchestrator": {
+    "kind": "hybrid",
+    "deterministic_routes": [
+      {"input_regex": "^rescan:", "route_to": "analyst"},
+      {"input_regex": "^brief:", "route_to": "writer"}
+    ],
+    "default_entry": "scout"
+  }
+}
